@@ -1,0 +1,11 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <Description>Cosmic Exploration tracker and planner: every cosmic tool, every gold star, every achievement, and the best next step.</Description>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Generated from the game's tables by tools/DataGen. -->
+    <EmbeddedResource Include="Data\cosmic-data.json" LogicalName="cosmic-data.json" />
+  </ItemGroup>
+</Project>

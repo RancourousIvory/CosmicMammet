@@ -1,0 +1,9 @@
+{
+  "Author": "RancourousIvory",
+  "Name": "Cosmic Mammet",
+  "Punchline": "Cosmic Exploration from your first visit to every tool and achievement.",
+  "Description": "Tracks your cosmic tools, research, class scores, gold stars and all 104 Cosmic Exploration achievements, and works out the best next step for each class, including Red Alerts and time or weather missions. Read-only: it never starts or plays a mission for you.",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://github.com/RancourousIvory/CosmicMammet",
+  "Tags": ["cosmic exploration", "cosmic tools", "relic", "crafting", "gathering", "achievements", "tracker"]
+}
