@@ -39,6 +39,9 @@ public sealed record Progress
     /// <summary>The class the character is on now (0 when it isn't a crafter or gatherer).</summary>
     public uint CurrentJob { get; init; }
 
+    /// <summary>The class the player chose to work on first, or 0 to let the planner pick.</summary>
+    public uint PreferredJob { get; init; }
+
     /// <summary>Index of the planet the character is on, or null.</summary>
     public int? Planet { get; init; }
 

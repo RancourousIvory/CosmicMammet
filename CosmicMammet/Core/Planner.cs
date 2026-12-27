@@ -14,6 +14,9 @@ public sealed record Advice(AdviceKind Kind, string Title, string Detail, uint J
 /// <param name="Runs">Null when no mission on an open planet gives a type the tool still needs.</param>
 public sealed record ToolEstimate(int TargetStage, int? Runs, double Minutes, IReadOnlyDictionary<uint, int> Missions);
 
+/// <summary>The class to work on next, and why it was picked.</summary>
+public sealed record ToolChoice(uint Job, ToolEstimate Estimate, string Why);
+
 public sealed record Pick(Mission Mission, double PerMinute, double Useful, bool NewGold);
 public sealed record Window(Mission Mission, Opening Opening);
 public sealed record AchievementStatus(AchievementInfo Info, bool Done, int? Current, int Goal);
@@ -219,7 +222,17 @@ public sealed class Planner
     /// The class to work on. Each class that finishes a tier speeds up that tier for the rest, so finish the one
     /// that's closest before starting the next, lowest tier first. The current class wins when it's nearly as close.
     /// </summary>
-    public (uint Job, ToolEstimate Estimate)? NextTool(Progress p)
+    public (uint Job, ToolEstimate Estimate)? NextTool(Progress p) => ToolChoice(p) is { } c ? (c.Job, c.Estimate) : null;
+
+    /// <summary>Two classes this close to the end of their tier count as equally close.</summary>
+    private const double SameProgress = 0.02;
+
+    /// <summary>
+    /// The class to work on, and why. Order: the class you chose in the settings; the lowest unfinished tier; the
+    /// class furthest through it (finishing it speeds up the rest); then, between equals, crafters before gatherers,
+    /// the class you're on, the highest level, and the game's class order.
+    /// </summary>
+    public ToolChoice? ToolChoice(Progress p)
     {
         var cap = StageCap(p);
         var open = data.Tables.Jobs.Select(j => p.Class(j.Id))
@@ -227,11 +240,39 @@ public sealed class Planner
         if (open.Length == 0)
             return null;
         var tier = open.Min(c => data.Tier(c.Stage).To);
-        var ranked = open.Where(c => data.Tier(c.Stage).To == tier).Select(c => (c.Job, Estimate: Estimate(p, c.Job, tier)))
-            .OrderBy(x => x.Estimate.Runs == null).ThenBy(x => x.Estimate.Minutes).ThenBy(x => x.Job).ToArray();
-        var best = ranked[0];
-        var current = ranked.FirstOrDefault(x => x.Job == p.CurrentJob);
-        return current.Estimate is { Runs: not null } && current.Estimate.Minutes <= best.Estimate.Minutes * 1.1 ? current : best;
+        var inTier = open.Where(c => data.Tier(c.Stage).To == tier).ToArray();
+        ToolChoice Choose(ClassProgress c, string why) => new(c.Job, Estimate(p, c.Job, tier), why);
+
+        if (inTier.FirstOrDefault(c => c.Job == p.PreferredJob) is { } preferred)
+            return Choose(preferred, "You chose to work on it first in the settings.");
+        var furthest = inTier.Max(c => TierProgress(c, tier));
+        var equal = inTier.Where(c => TierProgress(c, tier) >= furthest - SameProgress).ToArray();
+        var best = equal.OrderByDescending(c => data.Jobs[c.Job].Crafter).ThenByDescending(c => c.Job == p.CurrentJob)
+            .ThenByDescending(c => c.Level).ThenBy(c => c.Job).First();
+        if (equal.Length == 1)
+            return Choose(best, inTier.Length > 1 ? "It's the furthest through this tier." : "");
+        var why = best.Job == p.CurrentJob ? "you're on it"
+            : !data.Jobs[best.Job].Crafter || equal.All(c => !data.Jobs[c.Job].Crafter) ? best.Level > equal.Where(c => c.Job != best.Job).Max(c => c.Level) ? "it's your highest level" : "it's first in the game's class order"
+            : equal.Any(c => !data.Jobs[c.Job].Crafter) && equal.Count(c => data.Jobs[c.Job].Crafter) == 1 ? "crafter tools go faster than gatherer ones"
+            : best.Level > equal.Where(c => c.Job != best.Job && data.Jobs[c.Job].Crafter).Max(c => c.Level) ? "it's your highest level crafter"
+            : "it's first in the game's class order";
+        var others = equal.Count(c => c.Job != best.Job);
+        return Choose(best, $"{others} other class{(others == 1 ? " is" : "es are")} just as far along, so any of them would do; this one because {why}. You can pick your own in Settings.");
+    }
+
+    /// <summary>How far a class is through the research for the end of a tier, from 0 to 1.</summary>
+    public double TierProgress(ClassProgress c, int tierEnd)
+    {
+        var from = data.Tables.Tiers.First(t => t.To == tierEnd).From;
+        var start = data.Stage(Math.Max(1, from - 1)).Required;
+        var end = data.Stage(tierEnd).Required;
+        double done = 0, total = 0;
+        for (var i = 0; i < end.Length; i++)
+        {
+            total += end[i] - start[i];
+            done += Math.Clamp(c.Research[i], start[i], end[i]) - start[i];
+        }
+        return total <= 0 ? 1 : done / total;
     }
 
     /// <summary>The best missions for a class's tool right now, on one planet or (null) all of them.</summary>
@@ -403,8 +444,9 @@ public sealed class Planner
             list.Add(new Advice(AdviceKind.Unlock, "Visit a Cosmic Exploration planet once", "The game only loads your tools, missions and score there. Cosmic Mammet remembers them afterwards."));
         foreach (var j in data.Tables.Jobs.Where(j => ReadyToUpgrade(p, j.Id)))
             list.Add(new Advice(AdviceKind.Upgrade, $"Upgrade your {j.Name} tool", $"All the research for {data.Tools[j.Id].Stages[p.Class(j.Id).Stage].Name} is in. Talk to Researchingway; research over the cap is lost until you do.", j.Id));
-        if (NextTool(p) is { } next)
+        if (ToolChoice(p) is { } next)
         {
+            var why = next.Why;
             var c = p.Class(next.Job);
             var goal = data.Tools[next.Job].Stages[next.Estimate.TargetStage - 1].Name;
             var pick = ToolPicks(p, next.Job).FirstOrDefault();
@@ -415,7 +457,7 @@ public sealed class Planner
             var bonus = Rate(p, c.Stage) is > 1 and var rate ? $"Research is at +{(rate - 1) * 100:0}% because other classes finished this tier." : "Once it's there, every other class gets +50% research in this tier.";
             if (pick != null)
                 list.Add(new Advice(AdviceKind.Tool, $"{Job(next.Job)} tool: {pick.Mission.Name}{On(pick.Mission)}",
-                    $"{left} {bonus}", next.Job, pick.Mission.Id));
+                    $"{left} {bonus} {why}".TrimEnd(), next.Job, pick.Mission.Id));
             else if (!ReadyToUpgrade(p, next.Job))
                 list.Add(new Advice(AdviceKind.Tool, $"{Job(next.Job)} tool: open more missions", left, next.Job));
         }

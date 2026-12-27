@@ -365,6 +365,20 @@ public sealed class MainWindow : ThemedWindow
             changed = true;
         }
         changed |= ImGui.Checkbox("Server info bar entry", ref c.ShowServerInfoBar);
+        ImGui.Separator();
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.BeginCombo("Work on this class first", c.PreferredJob == 0 ? "Let Cosmic Mammet pick" : Data.Jobs.GetValueOrDefault(c.PreferredJob)?.Name ?? "?"))
+        {
+            if (ImGui.Selectable("Let Cosmic Mammet pick", c.PreferredJob == 0))
+                (c.PreferredJob, changed) = (0, true);
+            foreach (var j in Data.Tables.Jobs)
+                if (ImGui.Selectable(j.Name, c.PreferredJob == j.Id))
+                    (c.PreferredJob, changed) = (j.Id, true);
+            ImGui.EndCombo();
+        }
+        Ui.Tooltip("Used until that class finishes the tier it's in. Otherwise Cosmic Mammet picks the class furthest through the lowest tier, crafters before gatherers.");
+        if (changed)
+            plugin.RequestRead();
         if (!changed)
             return;
         c.Save();

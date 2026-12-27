@@ -47,6 +47,9 @@ public class Configuration : IPluginConfiguration
     public bool WidgetOnlyOnPlanets = true;
     public int WidgetAdviceCount { get; set; } = 4;
     public bool ShowServerInfoBar = true;
+
+    /// <summary>The class to work on first while its tier is unfinished, or 0 to let Cosmic Mammet pick.</summary>
+    public uint PreferredJob { get; set; }
     public bool HideEarned = false;
 
     public Dictionary<ulong, CharacterMemory> Characters { get; set; } = new();

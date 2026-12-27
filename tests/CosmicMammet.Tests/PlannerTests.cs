@@ -177,6 +177,53 @@ public class PlannerTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(sequential < sideBySide * 0.75, $"{sequential} against {sideBySide}");
     }
 
+    private const uint Wvr = 13, Min = 16;
+
+    /// <summary>All crafters use the same missions, so a fresh character is a tie. Ties go to the class you're on.</summary>
+    [Fact]
+    public void TiesGoToTheClassYoureOn()
+    {
+        var choice = Planner.ToolChoice(Character() with { CurrentJob = Wvr })!;
+        Assert.Equal(Wvr, choice.Job);
+        Assert.Contains("you're on it", choice.Why);
+    }
+
+    [Fact]
+    public void TiesGoToYourHighestLevelCrafter()
+    {
+        var p = Character(90, tweak: c => c.Job == Wvr ? c with { Level = 100 } : c) with { CurrentJob = Min };
+        var choice = Planner.ToolChoice(p)!;
+        Assert.Equal(Wvr, choice.Job);
+        Assert.Contains("highest level", choice.Why);
+    }
+
+    /// <summary>Gatherer tools are slower to upgrade (Console Games Wiki), so crafters go first when nothing else decides.</summary>
+    [Fact]
+    public void CraftersBeforeGatherers()
+    {
+        var p = Character(90, tweak: c => !Data.Jobs[c.Job].Crafter ? c with { Level = 100 } : c);
+        Assert.True(Data.Jobs[Planner.ToolChoice(p)!.Job].Crafter);
+    }
+
+    [Fact]
+    public void TheClassYouPickComesFirst()
+    {
+        var p = Character(tweak: c => c.Job == Fsh ? c with { Stage = 8, Research = Held(8) } : c) with { PreferredJob = Wvr };
+        Assert.Equal(Wvr, Planner.ToolChoice(p)!.Job);
+        // Once its tier is done, the planner picks again.
+        p = p with { Classes = p.Classes.Values.Select(c => c.Job == Wvr ? c with { Stage = 9, Research = Held(9) } : c).ToDictionary(c => c.Job) };
+        Assert.Equal(Fsh, Planner.ToolChoice(p)!.Job);
+    }
+
+    [Fact]
+    public void TierProgressRunsFromZeroToOne()
+    {
+        Assert.Equal(0, Planner.TierProgress(new ClassProgress { Job = Crp, Stage = 1, Research = Held(1) }, 9));
+        Assert.Equal(1, Planner.TierProgress(new ClassProgress { Job = Crp, Stage = 9, Research = Held(9) }, 9));
+        Assert.Equal(0, Planner.TierProgress(new ClassProgress { Job = Crp, Stage = 9, Research = Held(9) }, 14));
+        Assert.InRange(Planner.TierProgress(new ClassProgress { Job = Crp, Stage = 5, Research = Held(5) }, 9), 0.1, 0.5);
+    }
+
     [Fact]
     public void LowestTierComesFirst()
     {

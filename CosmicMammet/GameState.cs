@@ -305,6 +305,7 @@ public sealed unsafe class GameState
     {
         NowUtc = now,
         CurrentJob = Plugin.PlayerState.ClassJob.RowId,
+        PreferredJob = config.PreferredJob,
         Planet = Planet,
         DevGrade = DevGrade,
         Classes = data.Tables.Jobs.ToDictionary(j => j.Id, j => memory.Classes.TryGetValue(j.Id, out var c)

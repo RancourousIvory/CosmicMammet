@@ -38,7 +38,8 @@ The widget shows the top recommendations while you're on a planet.
 
 ## How it plans
 
-- **Finish one class at a time.** The first class to finish a tier speeds up that tier's research by 50% for the others, the third by 100% and the fifth by 150%. So it works on the lowest unfinished tier and picks the class closest to its end, or the one you're on if it's nearly as close.
+- **Finish one class at a time.** The first class to finish a tier speeds up that tier's research by 50% for the others, the third by 100% and the fifth by 150%. So it works on the lowest unfinished tier and picks the class furthest through it.
+- **Between equals.** All crafters use the same missions for the same research, so on a fresh character they tie. Then it takes crafters before gatherers (gatherer tools are slower to upgrade), the class you're on, your highest level class, and finally the game's class order, and says which of these decided. To choose yourself, set **Work on this class first** in Settings.
 - **Research per minute.** For each stage it takes the mission that gives the most research the tool can still use. Research over the cap counts for nothing, and a missing gold star is a small bonus.
 - **Estimates** assume gold ratings and only use missions that are always on offer. Minutes start as a rough figure and are replaced by your own times once you've run a mission.
 - **Class score** isn't in the game's tables, so it's measured from your own runs.
