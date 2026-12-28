@@ -31,6 +31,9 @@ public class CharacterMemory
     /// <summary>Counters the Achievements window showed, by achievement.</summary>
     public Dictionary<uint, int> Counters { get; set; } = new();
     public Dictionary<uint, Measured> Measured { get; set; } = new();
+
+    /// <summary>Credit vendor items seen in a bag, the armoury chest or the glamour dresser, or unlocked.</summary>
+    public HashSet<uint> Owned { get; set; } = new();
 }
 
 [Serializable]

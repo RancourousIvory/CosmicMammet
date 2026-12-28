@@ -422,6 +422,76 @@ public class PlannerTests(Xunit.Abstractions.ITestOutputHelper output)
         var plan = Planner.ScorePlan(p, Crp, 50_000)!.Value;
         Assert.Equal((50, 200.0), (plan.Runs, plan.Minutes));
     }
+
+    // ---- Credits ----
+
+    private static uint Credit(int planet) => Data.Tables.Credits.Single(c => c.Planet == planet).Item;
+
+    [Fact]
+    public void TheDataFileHasTheCreditVendor()
+    {
+        Assert.Equal(5, Data.Tables.Credits.Length);
+        Assert.Equal(30000, Data.Tables.Credits.Single(c => c.Planet < 0).Cap);
+        Assert.Contains(Data.Tables.Shop, s => s.Kind == ShopKind.Gear && s.Set != "");
+        Assert.Contains(Data.Tables.Shop, s => s.Kind == ShopKind.Mount);
+        Assert.Contains(Data.Tables.Shop, s => s.Kind == ShopKind.Materia);
+    }
+
+    [Fact]
+    public void SpendingGoesGearCollectablesFortunesMateria()
+    {
+        var p = Character() with { Credits = Data.Tables.Credits.ToDictionary(c => c.Item, c => c.Cap) };
+        foreach (var l in Planner.Spending(p with { Credits = new Dictionary<uint, int> { [Credit(-1)] = 9000, [Credit(0)] = 2500 } }))
+            output.WriteLine($"{l.Step} {(l.Affordable ? "*" : l.Open ? " " : "-")} {l.Title} | {l.Detail}");
+        var steps = Planner.Spending(p).Select(l => l.Step).ToArray();
+        Assert.Equal(steps.Order().ToArray(), steps);
+        Assert.Equal(Enum.GetValues<SpendStep>(), steps.Distinct().ToArray());
+        Assert.Equal(SpendStep.Gear, Planner.Spending(p).First(l => l.Affordable).Step);
+    }
+
+    [Fact]
+    public void ThingsYouHaveDropOff()
+    {
+        var owned = Data.Tables.Shop.Where(s => s.Kind is ShopKind.Gear or ShopKind.Mount or ShopKind.Emote or ShopKind.Facewear or ShopKind.Orchestrion or ShopKind.FramerKit or ShopKind.Card).Select(s => s.Item).ToHashSet();
+        var p = Character() with { Owned = owned, Credits = Data.Tables.Credits.ToDictionary(c => c.Item, c => 0) };
+        Assert.DoesNotContain(Planner.Spending(p), l => l.Step is SpendStep.Gear or SpendStep.Collectable);
+    }
+
+    [Fact]
+    public void LockedItemsWaitForTheirQuest()
+    {
+        var locked = Data.Tables.Shop.First(s => s.Kind == ShopKind.Mount && s.Quest != 0);
+        var p = Character() with { QuestsDone = Character().QuestsDone.Where(q => q != locked.Quest).ToHashSet(), Credits = Data.Tables.Credits.ToDictionary(c => c.Item, c => c.Cap) };
+        var line = Planner.Spending(p).Single(l => l.Title == locked.Name);
+        Assert.False(line.Open);
+        Assert.False(line.Affordable);
+        Assert.Contains("Opens with the quest", line.Detail);
+        var collectables = Planner.Spending(p).Where(l => l.Step == SpendStep.Collectable).ToList();
+        Assert.True(collectables.FindIndex(l => !l.Open) > collectables.FindLastIndex(l => l.Open));
+    }
+
+    [Fact]
+    public void FortunesCountDrawsAndStopWhenEarned()
+    {
+        var p = Character() with { Credits = new Dictionary<uint, int> { [Credit(0)] = 3500, [Credit(1)] = 999 }, Counters = new Dictionary<uint, int> { [3740] = 4 } };
+        var lines = Planner.Spending(p).Where(l => l.Step == SpendStep.Fortune).ToList();
+        Assert.Equal(4, lines.Count);
+        Assert.Contains("3 draws", lines[0].Detail);
+        Assert.Contains("6 more draws", lines[0].Detail);
+        Assert.True(lines[0].Affordable);
+        Assert.False(lines[1].Affordable);
+        var done = p with { Achievements = Data.Tables.Achievements.Where(a => a.Kind == AchievementKind.Fortune).Select(a => a.Id).ToHashSet() };
+        Assert.DoesNotContain(Planner.Spending(done), l => l.Step == SpendStep.Fortune);
+    }
+
+    [Fact]
+    public void NearlyFullCreditsAreFlagged()
+    {
+        var p = Character() with { Credits = new Dictionary<uint, int> { [Credit(-1)] = 29000 } };
+        Assert.Contains(Planner.Advise(p), a => a.Title.StartsWith("Cosmocredits nearly full"));
+        Assert.Contains(Planner.Advise(p), a => a.Title.StartsWith("Spend credits:"));
+        Assert.DoesNotContain(Planner.Advise(Character()), a => a.Title.Contains("nearly full"));
+    }
 }
 
 public class CompareTests

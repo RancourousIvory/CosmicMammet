@@ -56,6 +56,15 @@ public sealed record AchievementInfo(
     uint Id, string Name, string Description, int Points, string Title, string Item, AchievementKind Kind,
     uint Job, ClassGroup Group, int Planet, int Stage, int Goal, uint Quest);
 
+/// <summary>What a credit vendor item is, in the order the spending list takes them.</summary>
+public enum ShopKind { Gear, Mount, Emote, Facewear, Orchestrion, FramerKit, Card, Materia, Other }
+
+/// <summary>A Cosmic currency: Cosmocredits (Planet -1) or one planet's credits.</summary>
+public sealed record CreditInfo(uint Item, string Name, int Cap, int Planet);
+
+/// <summary>One item the Cosmocredit vendor sells. Set groups outfit pieces; Quest, when not 0, has to be done first.</summary>
+public sealed record ShopItem(uint Item, string Name, uint Currency, int Cost, ShopKind Kind, string Set, uint Quest);
+
 /// <summary>An entry of the in-game Stellar Successes list.</summary>
 public sealed record SuccessInfo(uint Id, string Text, int Count, bool Daily);
 public sealed record QuestInfo(uint Id, string Name, int Level, uint[] Previous, bool Cosmic, bool Main, string Place);
@@ -63,12 +72,16 @@ public sealed record QuestInfo(uint Id, string Name, int Level, uint[] Previous,
 /// <summary>Everything the plugin knows about Cosmic Exploration, generated from the game's tables by tools/DataGen.</summary>
 public sealed record CosmicTables(
     string GameVersion, JobInfo[] Jobs, PlanetInfo[] Planets, StageInfo[] Stages, TierInfo[] Tiers, Promotion[] Promotions,
-    ToolInfo[] Tools, QuestInfo[] Quests, AchievementInfo[] Achievements, SuccessInfo[] Successes, Mission[] Missions);
+    ToolInfo[] Tools, QuestInfo[] Quests, AchievementInfo[] Achievements, SuccessInfo[] Successes, Mission[] Missions,
+    CreditInfo[] Credits, ShopItem[] Shop);
 
 public sealed class CosmicData
 {
     public const int ResearchTypes = 7;
     public const uint EndwalkerQuest = 70000;
+
+    /// <summary>Planet credits one Cosmic Fortunes draw costs. Not in the tables; the wiki's Cosmic Fortune page.</summary>
+    public const int FortuneCost = 1000;
     public static readonly string[] Numerals = { "I", "II", "III", "IV", "V", "VI", "VII" };
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

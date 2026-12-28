@@ -232,6 +232,7 @@ public sealed unsafe class Checks
         s.AppendLine($"Events: {st.RawEvents}");
         s.AppendLine($"Missions done {p.Completed.Count}, gold {p.Golded.Count}; quests done {string.Join(",", p.QuestsDone.Order())}");
         s.AppendLine($"Achievements: {(p.Achievements == null ? "not loaded" : string.Join(",", p.Achievements.Order()))}");
+        s.AppendLine($"Credits: {(p.Credits == null ? "not read" : string.Join(", ", Data.Tables.Credits.Select(c => $"{c.Name} {p.Credits.GetValueOrDefault(c.Item)}")))}; vendor items owned {string.Join(",", p.Owned.Order())}");
         s.AppendLine($"Counters: {string.Join(", ", st.SeenCounters.Select(c => $"{c.Key}={c.Value.Current}/{c.Value.Max}"))}");
         s.AppendLine();
         foreach (var l in lines.Values)

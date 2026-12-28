@@ -27,11 +27,12 @@ Cosmic Mammet plays nothing for you. It covers the whole path, achievements incl
 
 ## Window tabs
 
-- **Next:** what to do, best first: unlock quests, things open right now, tools ready to upgrade, the tool to work on, gold stars, class score, tool mastery, fortunes.
+- **Next:** what to do, best first: unlock quests, things open right now, tools ready to upgrade, the tool to work on, gold stars, class score, tool mastery, then credits that are nearly full and the first thing worth buying.
 - **Classes:** all 11 classes with tool stage, estimated missions to the end of the tier, mission class, score and best next step. Hover the tool for its research, the estimate for the missions behind it, or the next step for alternatives.
 - **Missions:** all 1,699 missions, filtered by class, planet, name or missing gold star, with what each needs and when it's offered.
 - **Windows:** upcoming time and weather missions you have no gold star for.
 - **Achievements:** all 104, with progress and rewards.
+- **Credits:** your Cosmocredits and planet credits, and what to spend them on (see below).
 - **Settings** and **Checks** (see below).
 
 The widget shows the top recommendations while you're on a planet.
@@ -45,6 +46,17 @@ The widget shows the top recommendations while you're on a planet.
 - **Class score** isn't in the game's tables, so it's measured from your own runs.
 - **Right now:** Red Alerts and mech ops are read live on the planet you're on. Time and weather windows are worked out for every planet.
 
+## What it suggests buying
+
+The Credits tab lists what to spend on, in this order:
+
+1. **Outfits** from the Cosmocredit vendor that you don't have yet, a set at a time.
+2. **Collectables** from the same vendor that you haven't unlocked: mounts first, then emotes, facewear, orchestrion rolls, framer's kits and Triple Triad cards.
+3. **Cosmic Fortunes** with each planet's credits, while a fortune achievement is left. Each draw costs 1,000.
+4. **Crafting and gathering materia** with the Cosmocredits that are left over.
+
+Things a quest still locks come after the open ones, with the quest named. Furnishings, dyes and crafting materials aren't suggested. A credit that reaches 90% of its cap gets a warning on the Next tab.
+
 ## What it reads
 
 | What | Where it comes from | When it's available |
@@ -53,6 +65,7 @@ The widget shows the top recommendations while you're on a planet.
 | Tool stages, research, class scores, finished and gold missions | `WKSManager` and its research module | on a planet; remembered per character |
 | Red Alerts, mech ops | `WKSManager`, `AgentWKSAnnounce`, `WKSMechaEventModule` | on a planet |
 | Achievements | Dalamud `IUnlockState` | after you open the Achievements window once; remembered per character |
+| Credits, and vendor items you have | the Currency tab, bags, armoury chest, saddlebags, glamour dresser, Dalamud `IUnlockState` | always; saddlebags and dresser once opened, and remembered per character |
 | Fortune and tool mastery counts | the Achievements window | when you click the achievement there; remembered per character |
 
 It reads once a second on a planet, and otherwise when your class, level, zone or quests change, every 30 seconds with the window open, and every 10 minutes as a fallback.
@@ -114,8 +127,8 @@ Push a version tag such as `v0.1.0.0`. The Release workflow tests and builds the
 
 ## Sources
 
-- The game's own tables: missions, time and weather limits, research, tool stages, tiers, quests, achievements.
-- [Console Games Wiki](https://ffxiv.consolegameswiki.com/wiki/Cosmic_Exploration): what the tables don't say, namely the levels each mission class opens at, the silver and gold multipliers, and the size of the tier bonus.
+- The game's own tables: missions, time and weather limits, research, tool stages, tiers, quests, achievements, credit caps and the credit vendors.
+- [Console Games Wiki](https://ffxiv.consolegameswiki.com/wiki/Cosmic_Exploration): what the tables don't say, namely the levels each mission class opens at, the silver and gold multipliers, the size of the tier bonus, and the 1,000-credit price of a Cosmic Fortunes draw.
 - [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs): where the live progress is.
 
 ## License

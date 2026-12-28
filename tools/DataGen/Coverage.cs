@@ -89,6 +89,29 @@ internal static class Coverage
                 || (a.Type == 6 && questIds.Contains(a.Key.RowId))));
         Same("achievements", achievements.Select(a => a.RowId), d.Achievements.Select(a => a.Id));
         Same("quests", questIds, d.Quests.Where(q => q.Cosmic).Select(q => q.Id));
+
+        // Credits: the planet currencies the territory sheet names, plus Cosmocredits, with the game's caps.
+        var items = gd.GetExcelSheet<Item>()!;
+        var rawCredits = Raw("WKSTerritoryInfo").Select(r => U(r.ReadColumn(3))).Where(x => x != 0)
+            .Concat(items.Where(i => i.Name.ExtractText() == "Cosmocredit").Select(i => i.RowId)).ToArray();
+        Same("credits", rawCredits, d.Credits.Select(c => c.Item));
+        Check("credit caps", d.Credits.All(c => items.GetRow(c.Item).StackSize == c.Cap), string.Join(", ", d.Credits.Select(c => $"{c.Name} {c.Cap:N0}")));
+
+        // Vendors: every shop entry with a credit in any cost slot, and every item sold for one.
+        var creditIds = rawCredits.ToHashSet();
+        var sold = gd.GetExcelSheet<SpecialShop>()!.SelectMany(s => s.Item)
+            .Where(e => e.ItemCosts.Any(c => creditIds.Contains(c.ItemCost.RowId)))
+            .SelectMany(e => e.ReceiveItems.Where(r => r.Item.RowId != 0).Select(r => r.Item.RowId)).Distinct();
+        Same("credit vendor items", sold, d.Shop.Select(s => s.Item));
+        Check("credit prices", d.Shop.All(s => s.Cost > 0 && creditIds.Contains(s.Currency)), $"{d.Shop.Length} items");
+        // Things sold that unlock something must have a kind; consumables (cordials, aetheryte tickets) are fine as Other.
+        var plainActions = new uint[] { 0, 1055, 9994 };
+        var unknown = d.Shop.Where(s => s.Kind == ShopKind.Other && !plainActions.Contains(items.GetRow(s.Item).ItemAction.ValueNullable?.Action.RowId ?? 0)).ToArray();
+        Check("credit vendor kinds", unknown.Length == 0, unknown.Length == 0 ? "every unlock has a kind" : $"no kind for {string.Join(", ", unknown.Select(u => u.Name))}");
+        var setsUnnamed = d.Shop.Where(s => s.Kind == ShopKind.Gear && s.Set == "").ToArray();
+        Check("outfit sets", setsUnnamed.Length == 0, $"{d.Shop.Where(s => s.Kind == ShopKind.Gear).Select(s => s.Set).Distinct().Count()} sets");
+        var missingQuests = d.Shop.Where(s => s.Quest != 0 && d.Quests.All(q => q.Id != s.Quest)).ToArray();
+        Check("vendor quests", missingQuests.Length == 0, missingQuests.Length == 0 ? "every quest that opens an item is in the file" : $"missing {string.Join(",", missingQuests.Select(m => m.Quest).Distinct())}");
         Console.WriteLine(failures == 0 ? "The data file covers the tables." : $"{failures} checks failed.");
         return failures;
     }

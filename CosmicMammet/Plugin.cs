@@ -190,7 +190,8 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary>Everything the plan depends on except the clock.</summary>
     private static string SignatureOf(Progress p) =>
-        $"{p.CurrentJob}|{p.PreferredJob}|{p.Planet}|{p.DevGrade}|{p.Completed.Count}|{p.Golded.Count}|{p.QuestsDone.Count}|{p.Achievements?.Count}|{p.PilotSignupOpen}|{p.MechOpRunning}|{p.RedAlertAtUtc}|"
+        $"{p.CurrentJob}|{p.PreferredJob}|{p.Planet}|{p.DevGrade}|{p.Completed.Count}|{p.Golded.Count}|{p.QuestsDone.Count}|{p.Achievements?.Count}|{p.PilotSignupOpen}|{p.MechOpRunning}|{p.RedAlertAtUtc}|{p.Owned.Count}|"
+        + string.Join(",", p.Credits?.Values ?? []) + "|"
         + string.Join(",", p.OpenCriticals.Order()) + "|" + string.Join(",", p.Counters.Select(c => $"{c.Key}={c.Value}")) + "|"
         + string.Join(";", p.Classes.Values.Select(c => $"{c.Level},{c.ToolKnown},{c.Stage},{c.Score},{string.Join("/", c.Research)}"));
 

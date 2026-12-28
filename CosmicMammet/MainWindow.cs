@@ -59,6 +59,7 @@ public sealed class MainWindow : ThemedWindow
             Tab("Missions", () => DrawMissions(plan));
             Tab("Windows", () => DrawWindows(plan));
             Tab("Achievements", () => DrawAchievements(plan));
+            Tab("Credits", () => DrawCredits(plan));
         }
         var flags = openSettings ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
         openSettings = false;
@@ -299,6 +300,53 @@ public sealed class MainWindow : ThemedWindow
                 : Data.Tables.Planets[w.Mission.Planet].Weather.FirstOrDefault(x => x.Id == w.Mission.Weather)?.Name ?? "weather");
         }
         ImGui.EndTable();
+    }
+
+    private static readonly (SpendStep Step, string Name, string Empty)[] SpendSteps =
+    {
+        (SpendStep.Gear, "1. Outfits", "You have every outfit piece the Cosmocredit vendor sells."),
+        (SpendStep.Collectable, "2. Collectables", "You have every mount, emote, facewear, orchestrion roll, framer's kit and card the vendor sells."),
+        (SpendStep.Fortune, "3. Fortune achievements", "Every Cosmic Fortunes achievement is earned: planet credits are free to spend on anything."),
+        (SpendStep.Materia, "4. Materia", ""),
+    };
+
+    private void DrawCredits(Plan plan)
+    {
+        var p = plan.Progress;
+        if (p.Credits == null)
+            Ui.Wrapped(MammetTheme.Muted, "Your credits show once the game has loaded your currencies.");
+        else if (ImGui.BeginTable("credits", 2, TableFlags))
+        {
+            ImGui.TableSetupColumn("Currency", ImGuiTableColumnFlags.WidthStretch, 1);
+            ImGui.TableSetupColumn("Held", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+            foreach (var c in Data.Tables.Credits)
+            {
+                var held = p.Credits.GetValueOrDefault(c.Item);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(c.Name);
+                ImGui.TableNextColumn();
+                Bar($"{held:N0}/{c.Cap:N0}", held, c.Cap);
+            }
+            ImGui.EndTable();
+        }
+        Ui.Wrapped(MammetTheme.Muted, "Spend in this order: outfits, then collectables, then Cosmic Fortunes for their achievements, then materia. Green means you can afford it now.");
+        Ui.Wrapped(MammetTheme.Muted, "Things you have drop off the list once they're unlocked, or in your bags, armoury chest, saddlebags or glamour dresser (open the dresser or saddlebags once).");
+        foreach (var (step, name, empty) in SpendSteps)
+        {
+            var lines = plan.Spending.Where(l => l.Step == step).ToList();
+            if (!ImGui.CollapsingHeader($"{name}###{step}", ImGuiTreeNodeFlags.DefaultOpen))
+                continue;
+            if (lines.Count == 0 && empty != "")
+                ImGui.TextColored(MammetTheme.Good, empty);
+            foreach (var l in lines)
+            {
+                Ui.Wrapped(l.Affordable ? MammetTheme.Good : l.Open ? MammetTheme.Text : MammetTheme.Muted, l.Title);
+                ImGui.Indent();
+                Ui.Wrapped(MammetTheme.Muted, l.Detail);
+                ImGui.Unindent();
+            }
+        }
     }
 
     private static readonly (string Name, AchievementKind[] Kinds)[] Groups =

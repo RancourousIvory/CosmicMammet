@@ -90,8 +90,63 @@ internal static class Builder
         var tools = BuildTools(gd, JobOfTool);
         var successes = gd.GetExcelSheet<WKSAchievement>()!
             .Select(a => new SuccessInfo(a.RowId, T(a.Description), (int)a.Unknown1, a.Category == 1)).ToArray();
+        var credits = BuildCredits(gd, planets);
+        var shop = BuildShop(gd, credits);
+        // The quests that open shop items, so the plugin can tell which are on sale yet.
+        var shopQuests = shop.Select(s => s.Quest).Where(q => q != 0 && quests.All(x => x.Id != q)).ToHashSet();
+        quests = quests.Concat(questSheet.Where(q => shopQuests.Contains(q.RowId)).Select(q => new QuestInfo(q.RowId, Clean(T(q.Name)), q.ClassJobLevel[0],
+            q.PreviousQuest.Where(p => p.RowId != 0).Select(p => p.RowId).ToArray(), false, false, T(q.PlaceName.ValueNullable?.Name ?? default)))).ToArray();
         return new CosmicTables(version, jobs, planets, stages, tiers, promotions, tools, quests,
-            BuildAchievements(gd, jobs, planets, tools, quests, scoreRows), successes, missions);
+            BuildAchievements(gd, jobs, planets, tools, quests, scoreRows), successes, missions, credits, shop);
+    }
+
+    /// <summary>Cosmocredits, then each planet's credits in planet order (WKSTerritoryInfo column 3 names them).</summary>
+    private static CreditInfo[] BuildCredits(GameData gd, PlanetInfo[] planets)
+    {
+        var items = gd.GetExcelSheet<Item>()!;
+        var cosmo = items.Single(i => T(i.Name) == "Cosmocredit");
+        var raw = gd.Excel.GetSheet<Lumina.Excel.RawRow>(Lumina.Data.Language.English, "WKSTerritoryInfo")!;
+        var byTerritory = raw.Where(r => Convert.ToUInt32(r.ReadColumn(0)) != 0)
+            .ToDictionary(r => Convert.ToUInt32(r.ReadColumn(0)), r => Convert.ToUInt32(r.ReadColumn(3)));
+        return planets.Select(p => (Planet: p.Index, Item: items.GetRow(byTerritory[p.Territory])))
+            .Prepend((Planet: -1, Item: cosmo))
+            .Select(x => new CreditInfo(x.Item.RowId, T(x.Item.Name), (int)x.Item.StackSize, x.Planet)).ToArray();
+    }
+
+    // ItemAction types of the things that unlock something, as the vendor's items use them.
+    private static readonly Dictionary<uint, ShopKind> UnlockKinds = new()
+    {
+        [1322] = ShopKind.Mount, [2633] = ShopKind.Emote, [37312] = ShopKind.Facewear,
+        [25183] = ShopKind.Orchestrion, [29459] = ShopKind.FramerKit, [3357] = ShopKind.Card,
+    };
+    private const uint MateriaCategory = 58;
+
+    public static ShopKind KindOf(Item it) =>
+        it.EquipSlotCategory.RowId != 0 ? ShopKind.Gear
+        : UnlockKinds.TryGetValue(it.ItemAction.ValueNullable?.Action.RowId ?? 0, out var k) ? k
+        : it.ItemUICategory.RowId == MateriaCategory ? ShopKind.Materia
+        : ShopKind.Other;
+
+    /// <summary>Everything any vendor sells for one of the Cosmic currencies.</summary>
+    private static ShopItem[] BuildShop(GameData gd, CreditInfo[] credits)
+    {
+        var ids = credits.Select(c => c.Item).ToHashSet();
+        var list = new List<ShopItem>();
+        foreach (var shop in gd.GetExcelSheet<SpecialShop>()!)
+            foreach (var e in shop.Item)
+            {
+                var costs = e.ItemCosts.Where(c => ids.Contains(c.ItemCost.RowId)).ToArray();
+                var gets = e.ReceiveItems.Where(r => r.Item.RowId != 0).ToArray();
+                if (costs.Length == 0 || gets.Length == 0 || list.Any(x => x.Item == gets[0].Item.RowId))
+                    continue;
+                var (cost, got) = (costs[0], gets[0]);
+                var it = got.Item.Value;
+                var kind = KindOf(it);
+                var name = T(it.Name);
+                var set = kind == ShopKind.Gear && name.LastIndexOf(' ') is var i and > 0 ? name[..i] : "";
+                list.Add(new ShopItem(it.RowId, name, cost.ItemCost.RowId, (int)cost.CurrencyCost, kind, set, e.Quest.RowId));
+            }
+        return list.ToArray();
     }
 
     private static ToolInfo[] BuildTools(GameData gd, Func<uint, uint> jobOf)

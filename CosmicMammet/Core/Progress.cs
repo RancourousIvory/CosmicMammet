@@ -67,6 +67,11 @@ public sealed record Progress
     public DateTime? RedAlertAtUtc { get; init; }
     public bool PilotSignupOpen { get; init; }
     public bool MechOpRunning { get; init; }
+    /// <summary>Cosmocredits and planet credits held, by item, or null until the inventory was read.</summary>
+    public IReadOnlyDictionary<uint, int>? Credits { get; init; }
+
+    /// <summary>Vendor items the character has: unlocked, in a bag or armoury chest, equipped or in the glamour dresser.</summary>
+    public IReadOnlySet<uint> Owned { get; init; } = new HashSet<uint>();
     public IReadOnlyDictionary<uint, Measured> Measured { get; init; } = new Dictionary<uint, Measured>();
 
     public ClassProgress Class(uint job) => Classes.TryGetValue(job, out var c) ? c : new ClassProgress { Job = job };

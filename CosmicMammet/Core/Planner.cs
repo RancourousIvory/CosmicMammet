@@ -15,6 +15,12 @@ public sealed record Advice(AdviceKind Kind, string Title, string Detail, uint J
 public sealed record ToolEstimate(int TargetStage, int? Runs, double Minutes, IReadOnlyDictionary<uint, int> Missions);
 
 /// <summary>The class to work on next, and why it was picked.</summary>
+/// <summary>The spending list's steps, in the order the list takes them.</summary>
+public enum SpendStep { Gear, Collectable, Fortune, Materia }
+
+/// <summary>One thing to spend credits on. Open is false while a quest still locks it; Affordable when the balance covers it now.</summary>
+public sealed record SpendLine(SpendStep Step, uint Currency, string Title, string Detail, int Cost, bool Open, bool Affordable);
+
 public sealed record ToolChoice(uint Job, ToolEstimate Estimate, string Why);
 
 public sealed record Pick(Mission Mission, double PerMinute, double Useful, bool NewGold);
@@ -501,8 +507,90 @@ public sealed class Planner
 
         if (quests.FirstOrDefault(q => !q.Main) is { } side)
             list.Add(QuestAdvice(side));
-        if (data.Tables.Achievements.Where(a => a.Kind == AchievementKind.Fortune).Select(a => Status(p, a)).FirstOrDefault(s => !s.Done) is { } fortune)
-            list.Add(new Advice(AdviceKind.Other, $"Cosmic fortunes: {(fortune.Current is { } n ? $"{n:N0} of " : "draw ")}{fortune.Goal:N0} for {fortune.Info.Name}", "Spend each planet's credits at Orbitingway."));
+        foreach (var c in data.Tables.Credits)
+            if (p.Credits?.GetValueOrDefault(c.Item) is { } held && held >= c.Cap * FullShare && (c.Planet < 0 || PlanetOpen(p, c.Planet)))
+                list.Add(new Advice(AdviceKind.Other, $"{c.Name}s nearly full: {held:N0} of {c.Cap:N0}", "Missions can't pay you more past the cap. Spend some first: see the Credits tab."));
+        if (Spending(p).FirstOrDefault(x => x.Affordable) is { } buy)
+            list.Add(new Advice(AdviceKind.Other, $"Spend credits: {buy.Title}", buy.Detail));
+        return list;
+    }
+
+    // ---- Credits ----
+
+    private const double FullShare = 0.9;
+
+    private static readonly ShopKind[] Collectables = [ShopKind.Mount, ShopKind.Emote, ShopKind.Facewear, ShopKind.Orchestrion, ShopKind.FramerKit, ShopKind.Card];
+
+    private static string KindName(ShopKind k) => k switch
+    {
+        ShopKind.Mount => "Mount",
+        ShopKind.Emote => "Emote",
+        ShopKind.Facewear => "Facewear",
+        ShopKind.Orchestrion => "Orchestrion roll",
+        ShopKind.FramerKit => "Framer's kit",
+        ShopKind.Card => "Triple Triad card",
+        _ => "Item",
+    };
+
+    public int? Balance(Progress p, uint currency) => p.Credits == null ? null : p.Credits.GetValueOrDefault(currency);
+
+    /// <summary>
+    /// What to spend credits on, in order: outfits you don't have, then collectables you haven't unlocked, then
+    /// Cosmic Fortunes while a fortune achievement is left, then crafting and gathering materia with what's over.
+    /// Things a quest still locks come after the open ones of their step.
+    /// </summary>
+    public List<SpendLine> Spending(Progress p)
+    {
+        var list = new List<SpendLine>();
+        var cosmo = data.Tables.Credits.First(c => c.Planet < 0);
+        var have = Balance(p, cosmo.Item);
+        bool Open(ShopItem s) => s.Quest == 0 || p.QuestsDone.Contains(s.Quest);
+        string Lock(ShopItem s) => Open(s) ? "" : $" Opens with the quest {QuestName(s.Quest)}.";
+        string Price(int n) => $"{n:N0} {cosmo.Name}s";
+
+        var gear = data.Tables.Shop.Where(s => s.Kind == ShopKind.Gear).GroupBy(s => s.Set)
+            .Select(g => (Set: g.Key, All: g.ToArray(), Left: g.Where(s => !p.Owned.Contains(s.Item)).ToArray()))
+            .Where(g => g.Left.Length > 0).OrderBy(g => Open(g.Left[0]) ? 0 : 1);
+        foreach (var g in gear)
+        {
+            var cost = g.Left.Sum(s => s.Cost);
+            var open = Open(g.Left[0]);
+            var pieces = g.Left.Length == g.All.Length ? $"All {g.All.Length} pieces" : $"{g.Left.Length} of {g.All.Length} pieces left ({string.Join(", ", g.Left.Select(s => s.Name[(g.Set.Length + 1)..]))})";
+            list.Add(new SpendLine(SpendStep.Gear, cosmo.Item, $"{g.Set} outfit", $"{pieces}: {Price(cost)}.{Lock(g.Left[0])}",
+                cost, open, open && have >= g.Left.Min(s => s.Cost)));
+        }
+
+        foreach (var s in data.Tables.Shop.Where(s => Collectables.Contains(s.Kind) && !p.Owned.Contains(s.Item))
+                     .OrderBy(s => Open(s) ? 0 : 1).ThenBy(s => Array.IndexOf(Collectables, s.Kind)).ThenBy(s => s.Cost))
+            list.Add(new SpendLine(SpendStep.Collectable, cosmo.Item, s.Name, $"{KindName(s.Kind)}, {Price(s.Cost)}.{Lock(s)}", s.Cost, Open(s), Open(s) && have >= s.Cost));
+
+        if (data.Tables.Achievements.Where(a => a.Kind == AchievementKind.Fortune).Select(a => Status(p, a)).FirstOrDefault(x => !x.Done) is { } fortune)
+        {
+            var draws = fortune.Current is { } n ? $" {fortune.Goal - n:N0} more draws for {fortune.Info.Name}." : $" Draws count towards {fortune.Info.Name}.";
+            var planets = data.Tables.Credits.Where(c => c.Planet >= 0 && PlanetOpen(p, c.Planet)).OrderByDescending(c => Balance(p, c.Item) ?? 0).ToArray();
+            foreach (var c in planets)
+            {
+                var name = data.Tables.Planets[c.Planet].Name;
+                var held = Balance(p, c.Item);
+                var detail = held < CosmicData.FortuneCost
+                    ? $"{held:N0} {c.Name}s: not enough for a draw yet ({CosmicData.FortuneCost:N0} each). Missions on {name} pay them."
+                    : held is { } h
+                    ? $"{h:N0} {c.Name}s: {h / CosmicData.FortuneCost:N0} draws at Orbitingway on {name}, {CosmicData.FortuneCost:N0} each."
+                    : $"Draw at Orbitingway on {name} for {CosmicData.FortuneCost:N0} {c.Name}s each.";
+                list.Add(new SpendLine(SpendStep.Fortune, c.Item, $"Cosmic Fortunes on {name}", detail + draws, CosmicData.FortuneCost, true, held >= CosmicData.FortuneCost));
+            }
+        }
+
+        var materia = data.Tables.Shop.Where(s => s.Kind == ShopKind.Materia).ToArray();
+        if (materia.Length > 0)
+        {
+            var best = materia.MaxBy(s => s.Cost)!;
+            var cheap = materia.MinBy(s => s.Cost)!;
+            string Rank(ShopItem s) => s.Name[(s.Name.LastIndexOf(' ') + 1)..];
+            var count = have is { } h ? $" You can buy {h / best.Cost:N0}." : "";
+            list.Add(new SpendLine(SpendStep.Materia, cosmo.Item, $"Craftsman's or Gatherer's materia {Rank(best)}",
+                $"{Price(best.Cost)} each, for crafter and gatherer gear (rank {Rank(cheap)} is {cheap.Cost:N0}).{count}", best.Cost, true, have >= best.Cost));
+        }
         return list;
     }
 

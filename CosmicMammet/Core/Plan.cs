@@ -12,11 +12,13 @@ public sealed record ClassPlan(
 /// <summary>Everything the windows show, worked out once from one snapshot. Safe to build off the game's thread.</summary>
 public sealed record Plan(
     Progress Progress, IReadOnlyList<Advice> Advice, IReadOnlyList<ClassPlan> Classes, uint NextTool,
-    IReadOnlyList<Window> Windows, IReadOnlyList<AchievementStatus> Achievements, IReadOnlyList<(int Gold, int Total)> Golds)
+    IReadOnlyList<Window> Windows, IReadOnlyList<AchievementStatus> Achievements, IReadOnlyList<(int Gold, int Total)> Golds,
+    IReadOnlyList<SpendLine> Spending)
 {
     public static Plan Build(CosmicData data, Planner planner, Progress p) => new(
         p, planner.Advise(p), data.Tables.Jobs.Select(j => ForClass(data, planner, p, j)).ToArray(), planner.NextTool(p)?.Job ?? 0,
-        planner.Windows(p), planner.Achievements(p), data.Tables.Planets.Select(x => planner.GoldCount(p, x.Index)).ToArray());
+        planner.Windows(p), planner.Achievements(p), data.Tables.Planets.Select(x => planner.GoldCount(p, x.Index)).ToArray(),
+        planner.Spending(p));
 
     private static ClassPlan ForClass(CosmicData data, Planner planner, Progress p, JobInfo job)
     {

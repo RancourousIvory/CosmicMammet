@@ -22,10 +22,24 @@ public sealed unsafe class GameState
 {
     private const byte AnnounceRedAlertIncoming = 1;
 
+    // Where a bought item can be. Saddlebags only count once they were opened this session.
+    private static readonly InventoryType[] Containers =
+    [
+        InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
+        InventoryType.Currency, InventoryType.EquippedItems,
+        InventoryType.ArmoryHead, InventoryType.ArmoryBody, InventoryType.ArmoryHands, InventoryType.ArmoryLegs, InventoryType.ArmoryFeets,
+        InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
+    ];
+    private const uint HighQualityOffset = 1_000_000;
+
     private readonly CosmicData data;
     private readonly Configuration config;
     private readonly uint[] questIds;
     private readonly Dictionary<uint, AchievementInfo> achievementInfo;
+    private readonly HashSet<uint> creditIds;
+    private readonly HashSet<uint> shopIds;
+    private readonly Dictionary<uint, int> credits = new();
+    private bool creditsRead;
     private CharacterMemory memory = new();
     private readonly HashSet<uint> questsDone = new();
     private readonly Dictionary<uint, int> levels = new();
@@ -62,8 +76,10 @@ public sealed unsafe class GameState
         this.data = data;
         this.config = config;
         achievementInfo = data.Tables.Achievements.ToDictionary(a => a.Id);
+        creditIds = data.Tables.Credits.Select(c => c.Item).ToHashSet();
+        shopIds = data.Tables.Shop.Where(s => s.Kind is not (ShopKind.Materia or ShopKind.Other)).Select(s => s.Item).ToHashSet();
         questIds = data.Tables.Quests.SelectMany(q => q.Previous.Append(q.Id)).Concat(data.Tables.Planets.Select(p => p.UnlockQuest))
-            .Concat(data.Tables.Missions.SelectMany(m => m.Quests)).Append(CosmicData.EndwalkerQuest).Where(q => q != 0).Distinct().ToArray();
+            .Concat(data.Tables.Missions.SelectMany(m => m.Quests)).Concat(data.Tables.Shop.Select(s => s.Quest)).Append(CosmicData.EndwalkerQuest).Where(q => q != 0).Distinct().ToArray();
     }
 
     public bool OnPlanet => Planet != null;
@@ -79,6 +95,8 @@ public sealed unsafe class GameState
         questsDone.Clear();
         levels.Clear();
         achievementListWasLoaded = false;
+        credits.Clear();
+        creditsRead = false;
         running = default;
         finished = default;
         ClearPlanet();
@@ -128,8 +146,58 @@ public sealed unsafe class GameState
 
         ReadPlanet(now);
         ReadAchievements();
+        ReadBelongings();
         Valid = true;
         return true;
+    }
+
+    /// <summary>Credit balances, and which vendor items the character already has.</summary>
+    private void ReadBelongings()
+    {
+        var inv = InventoryManager.Instance();
+        if (inv == null)
+            return;
+        var seen = new HashSet<uint>();
+        var held = new Dictionary<uint, int>();
+        var currencyLoaded = false;
+        foreach (var t in Containers)
+        {
+            var c = inv->GetInventoryContainer(t);
+            if (c == null || !c->IsLoaded)
+                continue;
+            currencyLoaded |= t == InventoryType.Currency;
+            for (var i = 0; i < c->Size; i++)
+            {
+                var slot = c->GetInventorySlot(i);
+                if (slot == null || slot->ItemId == 0)
+                    continue;
+                var id = slot->ItemId % HighQualityOffset;
+                if (creditIds.Contains(id))
+                    held[id] = held.GetValueOrDefault(id) + (int)slot->Quantity;
+                else if (shopIds.Contains(id))
+                    seen.Add(id);
+            }
+        }
+        var mirage = MirageManager.Instance();
+        if (mirage != null && mirage->PrismBoxLoaded)
+            foreach (var id in mirage->PrismBoxItemIds)
+                if (shopIds.Contains(id % HighQualityOffset))
+                    seen.Add(id % HighQualityOffset);
+        var items = Plugin.DataManager.GetExcelSheet<Item>();
+        foreach (var id in shopIds)
+            if (items.TryGetRow(id, out var row) && Plugin.UnlockState.IsItemUnlockable(row) && Plugin.UnlockState.IsItemUnlocked(row))
+                seen.Add(id);
+        if (!seen.IsSubsetOf(memory.Owned))
+        {
+            memory.Owned.UnionWith(seen);
+            Dirty = true;
+        }
+        if (!currencyLoaded)
+            return;
+        creditsRead = true;
+        credits.Clear();
+        foreach (var id in creditIds)
+            credits[id] = held.GetValueOrDefault(id);
     }
 
     private void ReadPlanet(DateTime now)
@@ -321,6 +389,8 @@ public sealed unsafe class GameState
         RedAlertAtUtc = redAlertAt,
         PilotSignupOpen = pilotSignup,
         MechOpRunning = mechOp,
+        Credits = creditsRead ? new Dictionary<uint, int>(credits) : null,
+        Owned = memory.Owned.ToHashSet(),
         Measured = memory.Measured.ToDictionary(x => x.Key, x => new Measured { Runs = x.Value.Runs, Minutes = x.Value.Minutes, BestScore = x.Value.BestScore }),
     };
 }
